@@ -160,7 +160,7 @@
   // on a Drive thumbnail per card. Archive series (CBR/CBZ) have no Drive
   // thumbnail at all, which is why they used to show the blue fallback.
   function coverUrl(series) {
-    return `covers/${encodeURIComponent(series.id)}.webp`;
+    return thumbUrl(series.coverId, 480);
   }
 
   function previewUrl(fileId) {
@@ -1321,8 +1321,30 @@
     if (el.translateLayer) el.translateLayer.innerHTML = '';
   }
 
+  const localTranslators = new Map();
+  async function tryLocalBrowserTranslate(text, target) {
+    if (typeof self === 'undefined' || !('Translator' in self)) return null;
+    try {
+      let tr = localTranslators.get(target);
+      if (!tr) {
+        const avail = await self.Translator.availability({ sourceLanguage: 'pt', targetLanguage: target });
+        if (avail === 'unavailable') return null;
+        tr = await self.Translator.create({ sourceLanguage: 'pt', targetLanguage: target });
+        localTranslators.set(target, tr);
+      }
+      const out = await tr.translate(text);
+      return out || null;
+    } catch {
+      return null;
+    }
+  }
+
   async function translateText(text, target) {
     const bad = (t) => !t || /YOU USED ALL AVAILABLE|MYMEMORY|TRANSLATED\.NET\/DOC/i.test(t);
+    // 1. On-device Browser Translator API (100% local, zero network limits)
+    const localOut = await tryLocalBrowserTranslate(text, target);
+    if (!bad(localOut)) return localOut;
+    // 2. Client-side Google Translate endpoints (runs from each visitor's own IP)
     for (const client of ['gtx', 'dict-chrome-ex']) {
       try {
         const url = 'https://translate.googleapis.com/translate_a/single?client=' + client
@@ -1335,6 +1357,15 @@
         }
       } catch { /* try next */ }
     }
+    // 3. Lingva public mirror fallback
+    try {
+      const rL = await fetch('https://lingva.ml/api/v1/pt/' + encodeURIComponent(target) + '/' + encodeURIComponent(text));
+      if (rL.ok) {
+        const jL = await rL.json();
+        if (!bad(jL.translation)) return jL.translation;
+      }
+    } catch { /* try next */ }
+    // 4. MyMemory fallback
     try {
       const r2 = await fetch('https://api.mymemory.translated.net/get?q='
         + encodeURIComponent(text) + '&langpair=pt|' + encodeURIComponent(target));
@@ -1478,33 +1509,68 @@
       oc.height = Math.round(bmp.height * ocrScale);
       oc.getContext('2d').drawImage(bmp, 0, 0, oc.width, oc.height);
       const dataUrl = oc.toDataURL('image/jpeg', 0.85);
-      const form = new FormData();
-      form.append('base64Image', dataUrl);
-      form.append('apikey', 'K8756498631597588957');
-      form.append('language', 'por');
-      form.append('isOverlayRequired', 'true');
-      form.append('OCREngine', '2');
-      form.append('scale', 'true');
-      const ocrRes = await fetch('https://api.ocr.space/parse/image', { method: 'POST', body: form });
-      const ocrJson = await ocrRes.json();
-      const overlay = ocrJson && ocrJson.ParsedResults && ocrJson.ParsedResults[0]
-        && ocrJson.ParsedResults[0].TextOverlay;
-      if (!overlay || !overlay.Lines) throw new Error('ocr failed');
       const inv = 1 / ocrScale;
       const lines = [];
-      overlay.Lines.forEach((line) => {
-        const text = (line.LineText || '').replace(/\s+/g, ' ').trim();
-        if (text.length < 3 || !/[A-Za-zÀ-ÿ]{2}/.test(text)) return;
-        const words = line.Words || [];
-        if (!words.length) return;
-        const x0 = Math.min(...words.map(w => w.Left)) * inv;
-        const y0 = Math.min(...words.map(w => w.Top)) * inv;
-        const x1 = Math.max(...words.map(w => w.Left + w.Width)) * inv;
-        const y1 = Math.max(...words.map(w => w.Top + w.Height)) * inv;
-        if ((y1 - y0) > imgH * 0.024 && text.length < 22) return; // sound effects
-        if (/^(\S{3,7}\s+){1,}\1?\S{0,7}$/.test(text) && text.length < 24 && (y1-y0) > imgH*0.018) return;
-        lines.push({ text, x0, y0, x1, y1 });
-      });
+      let ocrDone = false;
+
+      if (!window.__cvOcrSpaceExhausted) {
+        try {
+          const form = new FormData();
+          form.append('base64Image', dataUrl);
+          form.append('apikey', 'K8756498631597588957');
+          form.append('language', 'por');
+          form.append('isOverlayRequired', 'true');
+          form.append('OCREngine', '2');
+          form.append('scale', 'true');
+          const ocrRes = await fetch('https://api.ocr.space/parse/image', { method: 'POST', body: form });
+          if (ocrRes.ok) {
+            const ocrJson = await ocrRes.json();
+            const overlay = ocrJson && ocrJson.ParsedResults && ocrJson.ParsedResults[0]
+              && ocrJson.ParsedResults[0].TextOverlay;
+            if (overlay && overlay.Lines) {
+              overlay.Lines.forEach((line) => {
+                const text = (line.LineText || '').replace(/\s+/g, ' ').trim();
+                if (text.length < 3 || !/[A-Za-zÀ-ÿ]{2}/.test(text)) return;
+                const words = line.Words || [];
+                if (!words.length) return;
+                const x0 = Math.min(...words.map(w => w.Left)) * inv;
+                const y0 = Math.min(...words.map(w => w.Top)) * inv;
+                const x1 = Math.max(...words.map(w => w.Left + w.Width)) * inv;
+                const y1 = Math.max(...words.map(w => w.Top + w.Height)) * inv;
+                if ((y1 - y0) > imgH * 0.024 && text.length < 22) return;
+                if (/^(\S{3,7}\s+){1,}\1?\S{0,7}$/.test(text) && text.length < 24 && (y1 - y0) > imgH * 0.018) return;
+                lines.push({ text, x0, y0, x1, y1 });
+              });
+              ocrDone = true;
+            } else if (ocrJson && ocrJson.IsErroredOnProcessing) {
+              window.__cvOcrSpaceExhausted = true;
+            }
+          } else if (ocrRes.status === 403 || ocrRes.status === 429) {
+            window.__cvOcrSpaceExhausted = true;
+          }
+        } catch { /* fall through to unlimited local Tesseract.js */ }
+      }
+
+      // Unlimited 100% client-side Tesseract.js fallback (runs on each visitor's device, zero API limits)
+      if (!ocrDone) {
+        setTranslateStatus('🌐 Running local browser OCR...');
+        const Tesseract = await loadTesseract();
+        if (token !== translateToken) return;
+        if (!window.__cvTessWorker) {
+          window.__cvTessWorker = await Tesseract.createWorker('por');
+        }
+        const { data: tData } = await window.__cvTessWorker.recognize(oc);
+        if (token !== translateToken) return;
+        (tData.lines || []).forEach((line) => {
+          const text = (line.text || '').replace(/\s+/g, ' ').trim();
+          if (text.length < 3 || !/[A-Za-zÀ-ÿ]{2}/.test(text) || (line.confidence || 0) < 42) return;
+          const bb = line.bbox;
+          if (!bb) return;
+          const x0 = bb.x0 * inv, y0 = bb.y0 * inv, x1 = bb.x1 * inv, y1 = bb.y1 * inv;
+          if ((y1 - y0) > imgH * 0.028 && text.length < 20) return;
+          lines.push({ text, x0, y0, x1, y1 });
+        });
+      }
       lines.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
       // Cluster lines into balloons: neighbours only, capped balloon size
       const paras = [];
