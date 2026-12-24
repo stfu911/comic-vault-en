@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>COMIC VAULT EN — Read DC, Marvel &amp; X-Men in English</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23e62429' stroke='%23000' stroke-width='4'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-family='Impact,sans-serif' font-size='34' fill='%23ffffff'%3EEN%3C/text%3E%3C/svg%3E" />
+  <meta name="description" content="Read your entire DC, Absolute DC, Marvel, and X-Men comic collection in English directly in the browser with automatic speech-bubble translation." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=JetBrains+Mono:wght@500;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Subtle comic paper grain overlay -->
+  <div class="grain-overlay" aria-hidden="true"></div>
+
+  <!-- Top Navigation -->
+  <header class="topbar" id="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand" id="brand-home" aria-label="Comic Vault English Edition Home">
+        <span class="brand-mark">EN</span>
+        <span class="brand-text">
+          <span class="brand-title">COMIC VAULT EN</span>
+          <span class="brand-sub" id="vault-stats">LOADING ENGLISH ARCHIVE...</span>
+        </span>
+      </a>
+
+      <div class="search-wrap">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+          <circle cx="11" cy="11" r="7.5"></circle>
+          <path d="M20 20l-4.2-4.2" stroke-linecap="round"></path>
+        </svg>
+        <input
+          type="search"
+          id="search-input"
+          class="search-input"
+          placeholder="Search series, heroes, sagas, issues..."
+          autocomplete="off"
+          aria-label="Search comics"
+        />
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+      </div>
+
+      <nav class="top-actions" aria-label="Quick views">
+        <button type="button" class="nav-btn" id="btn-favorites-view" data-view="favorites">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 20.5l-1.3-1.2C5.6 14.7 2.5 11.9 2.5 8.4 2.5 5.6 4.7 3.5 7.4 3.5c1.6 0 3.1.7 4.1 1.9 1-1.2 2.5-1.9 4.1-1.9 2.7 0 4.9 2.1 4.9 4.9 0 3.5-3.1 6.3-8.2 10.9L12 20.5z"></path>
+          </svg>
+          <span>Saved</span>
+          <span class="count-chip" id="fav-count">0</span>
+        </button>
+        <button type="button" class="nav-btn nav-btn-accent" id="btn-random-comic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+            <path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span>Surprise Me</span>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero Spotlight Stage -->
+    <section class="hero" id="hero-section" aria-label="Featured Comics">
+      <div class="hero-backdrop" id="hero-backdrop" aria-hidden="true"></div>
+      <video class="hero-video" id="hero-video" autoplay muted loop playsinline preload="metadata" poster="bg-poster.jpg" aria-hidden="true">
+        <source src="bg-hero.mp4" type="video/mp4" />
+      </video>
+      <div class="hero-video-overlay" aria-hidden="true"></div>
+      <button class="hero-sound" id="hero-sound-btn" type="button">🔇 Sound: Off</button>
+      <div class="hero-creator">Creator <a href="https://x.com/forhanix" target="_blank" rel="noreferrer">@forhanix</a></div>
+      <div class="hero-inner">
+        <div class="hero-copy">
+          <div class="hero-kicker" id="hero-kicker">FEATURED COLLECTION</div>
+          <h1 class="hero-title" id="hero-title">YOUR ENTIRE COMIC UNIVERSE, READY TO READ.</h1>
+          <p class="hero-desc" id="hero-desc">
+            Dive straight into hundreds of DC, DC Absoluto, Marvel, and X-Men sagas right here in your browser — zero redirects, instant page reading, and automatic progress tracking.
+          </p>
+          <div class="hero-cta-row">
+            <button type="button" class="btn-primary" id="hero-read-btn">
+              <span>Read Featured Issue</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                <path d="M5 12h14M13 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"></path>
+              </svg>
+            </button>
+            <button type="button" class="btn-secondary" id="hero-browse-btn">
+              <span>Inspect Series</span>
+            </button>
+          </div>
+          <div class="hero-metrics" id="hero-metrics">
+            <div class="metric">
+              <span class="metric-val" id="metric-series">--</span>
+              <span class="metric-lbl">SERIES</span>
+            </div>
+            <div class="metric">
+              <span class="metric-val" id="metric-issues">--</span>
+              <span class="metric-lbl">ISSUES</span>
+            </div>
+            <div class="metric">
+              <span class="metric-val">6</span>
+              <span class="metric-lbl">ARCHIVES</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3D Fanned Comic Cover Showcase -->
+        <div class="hero-stage" id="hero-stage" aria-label="Featured comic covers">
+          <div class="cover-fan" id="cover-fan">
+            <!-- Populated dynamically with 3 real covers -->
+          </div>
+          <div class="hero-dots" id="hero-dots" role="tablist" aria-label="Spotlight slides"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Continue Reading Shelf (hidden until user reads at least 1 issue) -->
+    <section class="shelf-section hidden" id="continue-section" aria-label="Continue Reading">
+      <div class="section-head">
+        <div class="section-title-group">
+          <span class="section-bar bar-gold"></span>
+          <h2 class="section-title">CONTINUE READING</h2>
+        </div>
+        <button type="button" class="text-btn" id="clear-history-btn">Clear history</button>
+      </div>
+      <div class="continue-row" id="continue-row"></div>
+    </section>
+
+    <!-- Universe Filter Bar -->
+    <section class="catalog-section" id="catalog-section" aria-label="Comic Library">
+      <div class="filter-bar" id="filter-bar">
+        <div class="universe-tabs" role="tablist" aria-label="Filter by universe">
+          <button type="button" class="tab-btn active" data-filter="all" role="tab" aria-selected="true">
+            All Archives
+          </button>
+          <button type="button" class="tab-btn tab-dc" data-filter="DC" role="tab" aria-selected="false">
+            DC &amp; Absoluto
+          </button>
+          <button type="button" class="tab-btn tab-marvel" data-filter="Marvel" role="tab" aria-selected="false">
+            Marvel
+          </button>
+          <button type="button" class="tab-btn tab-xmen" data-filter="X-Men" role="tab" aria-selected="false">
+            X-Men
+          </button>
+        </div>
+
+        <div class="filter-controls">
+          <select id="collection-select" class="select-control" aria-label="Filter by archive folder">
+            <option value="all">All 6 Folders</option>
+          </select>
+          <select id="sort-select" class="select-control" aria-label="Sort series">
+            <option value="alpha">A → Z</option>
+            <option value="issues-desc">Most Issues</option>
+            <option value="issues-asc">Fewest Issues</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="results-meta" id="results-meta">
+        <span id="results-count">Loading catalog...</span>
+        <button type="button" class="text-btn hidden" id="reset-filters-btn">Reset filters</button>
+      </div>
+
+      <!-- Series Grid -->
+      <div class="series-grid" id="series-grid" aria-live="polite">
+        <!-- Skeleton placeholders while loading -->
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+
+      <div class="load-more-wrap hidden" id="load-more-wrap">
+        <button type="button" class="btn-secondary" id="load-more-btn">Load More Series</button>
+      </div>
+
+      <div class="empty-state hidden" id="empty-state">
+        <div class="empty-badge">NO ISSUES FOUND</div>
+        <h3>Nothing matched your search</h3>
+        <p>Try a different hero name, saga title, or switch back to All Archives.</p>
+        <button type="button" class="btn-primary" id="empty-reset-btn">Show All Comics</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- Series Detail Drawer / Modal -->
+  <div class="drawer-backdrop hidden" id="series-drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <div class="drawer-cover-wrap" id="drawer-cover-wrap"></div>
+        <div class="drawer-info">
+          <div class="drawer-badges" id="drawer-badges"></div>
+          <h2 class="drawer-title" id="drawer-title">Series Title</h2>
+          <p class="drawer-sub" id="drawer-sub">0 issues</p>
+          <div class="drawer-actions">
+            <button type="button" class="btn-primary" id="drawer-read-first">
+              <span>Start Reading #1</span>
+            </button>
+            <button type="button" class="btn-icon-label" id="drawer-fav-btn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M12 20.5l-1.3-1.2C5.6 14.7 2.5 11.9 2.5 8.4 2.5 5.6 4.7 3.5 7.4 3.5c1.6 0 3.1.7 4.1 1.9 1-1.2 2.5-1.9 4.1-1.9 2.7 0 4.9 2.1 4.9 4.9 0 3.5-3.1 6.3-8.2 10.9L12 20.5z"></path>
+              </svg>
+              <span id="drawer-fav-label">Save Series</span>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="close-btn" id="drawer-close-btn" aria-label="Close series drawer">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M18 6L6 18M6 6l12 12" stroke-linecap="round"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-search-bar">
+        <input type="search" id="issue-filter-input" class="issue-filter-input" placeholder="Filter issues or arcs in this series..." />
+      </div>
+
+      <div class="drawer-issues" id="drawer-issues"></div>
+    </div>
+  </div>
+
+  <!-- Fullscreen In-Site Comic Reader -->
+  <div class="reader-overlay hidden" id="reader-overlay" role="dialog" aria-modal="true" aria-labelledby="reader-issue-title">
+    <div class="reader-wipe" id="reader-wipe" aria-hidden="true"></div>
+
+    <header class="reader-bar">
+      <div class="reader-left">
+        <button type="button" class="reader-btn" id="reader-close-btn" title="Close reader (Esc)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M19 12H5M12 19l-7-7 7-7" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span>Library</span>
+        </button>
+        <div class="reader-meta">
+          <span class="reader-series-name" id="reader-series-name">Series</span>
+          <h2 class="reader-issue-title" id="reader-issue-title">Issue Title</h2>
+        </div>
+      </div>
+
+      <div class="reader-center">
+        <button type="button" class="reader-btn" id="reader-prev-btn" title="Previous issue (←)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M15 18l-6-6 6-6" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+          <span class="hide-sm">Prev</span>
+        </button>
+        <span class="reader-counter" id="reader-counter">1 / 1</span>
+        <button type="button" class="reader-btn" id="reader-next-btn" title="Next issue (→)">
+          <span class="hide-sm">Next</span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path d="M9 18l6-6-6-6" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="reader-right">
+        <select id="reader-translate-select" class="reader-btn reader-lang-select" aria-label="Comic language" title="Translate comic bubbles">
+          <option value="en" selected>EN (Auto)</option>
+          <option value="es">ES (Auto)</option>
+          <option value="">Original (PT)</option>
+        </select>
+        <button type="button" class="reader-btn" id="reader-list-btn" title="Jump to issue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" stroke-linecap="round"></path>
+          </svg>
+          <span class="hide-sm">Issues</span>
+        </button>
+        <button type="button" class="reader-btn" id="reader-fullscreen-btn" title="Toggle fullscreen (F)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </button>
+        <a class="reader-btn" id="reader-download-btn" href="#" target="_blank" rel="noopener" title="Download issue">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3" stroke-linecap="round" stroke-linejoin="round"></path>
+          </svg>
+        </a>
+      </div>
+    </header>
+
+    <div class="reader-stage">
+      <div class="reader-loader" id="reader-loader">
+        <div class="comic-spinner">
+          <div class="spinner-page"></div>
+          <div class="spinner-page"></div>
+          <div class="spinner-page"></div>
+        </div>
+        <p class="loader-text" id="reader-loader-text">LOADING PAGES...</p>
+        <div class="loader-progress hidden" id="reader-loader-progress" aria-hidden="true">
+          <div class="loader-progress-fill" id="reader-loader-progress-fill"></div>
+        </div>
+      </div>
+
+      <!-- Archive & Translated Page Reader -->
+      <div class="archive-reader hidden" id="archive-reader">
+        <div class="archive-page-wrap" id="archive-page-wrap">
+          <img class="archive-page-img" id="archive-page-img" alt="Comic page" />
+          <div class="translate-layer" id="translate-layer" aria-live="polite"></div>
+          <div class="translate-status hidden" id="translate-status"></div>
+          <button type="button" class="archive-tap archive-tap-prev" id="archive-tap-prev" aria-label="Previous page"></button>
+          <button type="button" class="archive-tap archive-tap-next" id="archive-tap-next" aria-label="Next page"></button>
+          <div class="archive-error hidden" id="archive-error">
+            <p id="archive-error-text">Could not open this archive.</p>
+            <div style="display:flex;flex-wrap:wrap;gap:0.65rem;justify-content:center;margin-top:0.5rem;">
+              <button type="button" class="btn-secondary" id="archive-error-retry">Retry</button>
+              <a class="btn-primary" id="archive-error-download" href="#" target="_blank" rel="noopener">Download issue</a>
+              <label class="btn-secondary" for="archive-local-file" style="cursor:pointer;">Read downloaded file here</label>
+              <input type="file" id="archive-local-file" accept=".cbr,.cbz,.cbt,.zip,.rar,.7z,.pdf" class="hidden" />
+            </div>
+          </div>
+        </div>
+        <div class="archive-bar">
+          <button type="button" class="reader-btn" id="archive-prev-page">‹ Prev page</button>
+          <span class="reader-counter" id="archive-page-counter">Page 1 / 1</span>
+          <button type="button" class="reader-btn" id="archive-next-page">Next page ›</button>
+        </div>
+      </div>
+
+      <iframe
+        id="reader-iframe"
+        class="reader-iframe"
+        title="Comic Book Reader"
+        allow="autoplay; fullscreen"
+        allowfullscreen
+      ></iframe>
+
+      <!-- Slide-out Issue Jump Panel -->
+      <aside class="reader-sidebar hidden" id="reader-sidebar" aria-label="Series issues">
+        <div class="reader-sidebar-head">
+          <span>ISSUES IN SERIES</span>
+          <button type="button" class="close-btn-sm" id="reader-sidebar-close" aria-label="Close list">✕</button>
+        </div>
+        <div class="reader-sidebar-list" id="reader-sidebar-list"></div>
+      </aside>
+    </div>
+  </div>
+
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-brand">COMIC VAULT</div>
+      <p class="footer-note">Built for direct in-browser reading. Progress &amp; favorites stay saved on your device.</p>
+      <p class="footer-note">Creator: <a href="https://x.com/forhanix" target="_blank" rel="noreferrer">@forhanix</a></p>
+    </div>
+  </footer>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
