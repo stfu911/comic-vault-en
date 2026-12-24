@@ -1877,7 +1877,7 @@ body.lock-open { overflow: hidden; }
 .translate-select{appearance:none;-webkit-appearance:none;cursor:pointer;font:inherit;color:inherit;background:transparent}
 .translate-select option{color:#111}
 .translate-layer{position:absolute;inset:0;pointer-events:none;z-index:2}
-.translate-bubble{position:absolute;background:#fff;color:#111;border:2px solid #111;border-radius:14px;padding:4px 6px;font-weight:700;line-height:1.15;text-align:center;display:flex;align-items:center;justify-content:center;overflow:hidden;box-shadow:2px 2px 0 rgba(0,0,0,.55)}
+.translate-bubble{position:absolute;background:rgba(255,255,255,.97);color:#111;border:1.5px solid #111;border-radius:12px;padding:3px 6px;font-weight:700;line-height:1.15;text-align:center;display:flex;align-items:center;justify-content:center;word-break:break-word;overflow-wrap:break-word;box-shadow:1.5px 1.5px 0 rgba(0,0,0,.5)}
 .translate-status{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);z-index:4;background:rgba(10,10,14,.92);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:8px 14px;font-size:13px;white-space:nowrap}
 @media (max-width:640px){
   .reader-meta{display:none}

@@ -1461,26 +1461,162 @@
     const scaleX = img.clientWidth / img.naturalWidth;
     const scaleY = img.clientHeight / img.naturalHeight;
     const placed = [];
-    [...blocks].sort((a, b) => a.y0 - b.y0).forEach((b) => {
+    [...blocks].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0).forEach((b) => {
+      const txt = (b.translated || '').trim();
+      if (!txt) return;
       const div = document.createElement('div');
       div.className = 'translate-bubble';
-      const padX = 6, padY = 4;
-      let w = (b.x1 - b.x0) * scaleX * 1.18 + padX * 2;
-      w = Math.min(w, img.clientWidth * 0.92);
-      let left = img.offsetLeft + b.x0 * scaleX - padX - ((b.x1 - b.x0) * scaleX * 0.09);
-      left = Math.max(img.offsetLeft + 2, Math.min(left, img.offsetLeft + img.clientWidth - w - 2));
-      let top = img.offsetTop + b.y0 * scaleY - padY;
+      const padX = 5, padY = 3;
+      const rawW = (b.x1 - b.x0) * scaleX;
+      const rawH = (b.y1 - b.y0) * scaleY;
+      let w = Math.max(46, Math.min(rawW * 1.1 + padX * 2, img.clientWidth * 0.62));
+      let left = img.offsetLeft + b.x0 * scaleX - (w - rawW) / 2;
+      left = Math.max(img.offsetLeft + 3, Math.min(left, img.offsetLeft + img.clientWidth - w - 3));
+      let top = Math.max(img.offsetTop + 2, img.offsetTop + b.y0 * scaleY - padY);
+      const targetH = Math.max(18, rawH * 1.15 + padY * 2);
+
+      // Pick font size based on bubble area & text length so text fits cleanly
+      const lines = Math.max(1, b.lines || 1);
+      let fs = Math.max(8.5, Math.min(13.5, (rawH / lines) * 0.62));
+      if (txt.length > 60) fs = Math.min(fs, 11);
+      if (txt.length > 120) fs = Math.min(fs, 9.5);
+
       div.style.left = left + 'px';
       div.style.width = w + 'px';
-      div.style.minHeight = ((b.y1 - b.y0) * scaleY * 1.35 + padY * 2) + 'px';
-      const lines = Math.max(1, b.lines || 1);
-      let fs = Math.max(9, Math.min(15, ((b.y1 - b.y0) * scaleY) / lines * 0.62));
+      div.style.minHeight = targetH + 'px';
       div.style.fontSize = fs + 'px';
-      div.textContent = b.translated;
+      div.textContent = txt;
       div.style.top = top + 'px';
       el.translateLayer.appendChild(div);
+
+      // Avoid stacking directly on top of an already-placed bubble
+      let h = div.offsetHeight;
+      for (const p of placed) {
+        const ox = Math.min(left + w, p.left + p.w) - Math.max(left, p.left);
+        const oy = Math.min(top + h, p.top + p.h) - Math.max(top, p.top);
+        if (ox > 4 && oy > 2) {
+          top = Math.min(img.offsetTop + img.clientHeight - h - 2, p.top + p.h + 3);
+          div.style.top = top + 'px';
+        }
+      }
       placed.push({ left, top, w, h: div.offsetHeight });
     });
+  }
+
+  // Clean stray OCR symbols and reject non-speech-bubble gibberish
+  function sanitizeOcrWord(raw) {
+    return (raw || '')
+      .replace(/[|~^_`\\[\]{}<>=*•■▪◆♦°¬§£¢¥]+/g, '')
+      .replace(/^["'`.,:;—\-]+|["'`\\]+$/g, '')
+      .trim();
+  }
+
+  function isValidComicSegment(text) {
+    const t = (text || '').replace(/\s+/g, ' ').trim();
+    if (t.length < 3) return false;
+    const nonSpace = t.replace(/\s+/g, '');
+    const letters = (nonSpace.match(/[A-Za-zÀ-ÿ]/g) || []).length;
+    const validChars = (nonSpace.match(/[A-Za-zÀ-ÿ0-9.,!?'":;\-—…()¿¡]/g) || []).length;
+    // Must be mostly real letters/normal punctuation (rejects P"X.==po, a a | AA Z : E, etc.)
+    if (letters / nonSpace.length < 0.62) return false;
+    if (validChars / nonSpace.length < 0.85) return false;
+    // Require at least one 3+ letter word, OR two 2+ letter words (e.g. "EU VI", "NO WAY")
+    const words = t.split(/\s+/).map(w => w.replace(/[^A-Za-zÀ-ÿ]/g, '')).filter(Boolean);
+    const hasRealWord = words.some(w => w.length >= 3) || words.filter(w => w.length >= 2).length >= 2;
+    if (!hasRealWord) return false;
+    // Reject single-letter stutter spam like "a a A E"
+    const singleLetters = words.filter(w => w.length === 1).length;
+    if (words.length >= 3 && singleLetters / words.length > 0.5) return false;
+    return true;
+  }
+
+  // Split word arrays into horizontal segments whenever there is a panel/bubble gap
+  function wordsToTightLines(wordBoxes, imgW, imgH) {
+    if (!wordBoxes.length) return [];
+    // Group words onto visual rows first
+    const sorted = [...wordBoxes].sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+    const rows = [];
+    for (const w of sorted) {
+      const wH = Math.max(6, w.y1 - w.y0);
+      const wMidY = (w.y0 + w.y1) / 2;
+      let targetRow = null;
+      for (const row of rows) {
+        const rH = Math.max(6, row.y1 - row.y0);
+        const rMidY = (row.y0 + row.y1) / 2;
+        if (Math.abs(wMidY - rMidY) < Math.max(wH, rH) * 0.62) {
+          targetRow = row;
+          break;
+        }
+      }
+      if (targetRow) {
+        targetRow.words.push(w);
+        targetRow.y0 = Math.min(targetRow.y0, w.y0);
+        targetRow.y1 = Math.max(targetRow.y1, w.y1);
+      } else {
+        rows.push({ words: [w], y0: w.y0, y1: w.y1 });
+      }
+    }
+
+    // Within each row, split wherever horizontal gap exceeds ~2.2x line height (panel/bubble boundary)
+    const segments = [];
+    for (const row of rows) {
+      row.words.sort((a, b) => a.x0 - b.x0);
+      let cur = null;
+      for (const w of row.words) {
+        const wH = Math.max(6, w.y1 - w.y0);
+        if (!cur) {
+          cur = { words: [w], x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 };
+          continue;
+        }
+        const curH = Math.max(6, cur.y1 - cur.y0);
+        const gapX = w.x0 - cur.x1;
+        const maxGap = Math.min(imgW * 0.065, Math.max(curH, wH) * 2.15);
+        const mergedW = Math.max(cur.x1, w.x1) - Math.min(cur.x0, w.x0);
+        if (gapX <= maxGap && mergedW <= imgW * 0.54) {
+          cur.words.push(w);
+          cur.x0 = Math.min(cur.x0, w.x0);
+          cur.y0 = Math.min(cur.y0, w.y0);
+          cur.x1 = Math.max(cur.x1, w.x1);
+          cur.y1 = Math.max(cur.y1, w.y1);
+        } else {
+          segments.push(cur);
+          cur = { words: [w], x0: w.x0, y0: w.y0, x1: w.x1, y1: w.y1 };
+        }
+      }
+      if (cur) segments.push(cur);
+    }
+
+    const lines = [];
+    for (const seg of segments) {
+      const text = seg.words.map(w => w.text).join(' ').replace(/\s+/g, ' ').trim();
+      const segW = seg.x1 - seg.x0;
+      const segH = seg.y1 - seg.y0;
+      if (segW > imgW * 0.58 || segH > imgH * 0.08) continue;
+      if (segH > imgH * 0.026 && text.length < 22) continue; // large SFX lettering
+      if (!isValidComicSegment(text)) continue;
+      lines.push({ text, x0: seg.x0, y0: seg.y0, x1: seg.x1, y1: seg.y1 });
+    }
+    return lines;
+  }
+
+  // Estimate whether a bounding box sits inside a light comic speech bubble / caption box
+  function boxMeanBrightness(ctx, x0, y0, x1, y1, scale) {
+    try {
+      const sx = Math.max(0, Math.floor(x0 * scale));
+      const sy = Math.max(0, Math.floor(y0 * scale));
+      const sw = Math.max(2, Math.min(ctx.canvas.width - sx, Math.ceil((x1 - x0) * scale)));
+      const sh = Math.max(2, Math.min(ctx.canvas.height - sy, Math.ceil((y1 - y0) * scale)));
+      const data = ctx.getImageData(sx, sy, sw, sh).data;
+      let sum = 0, count = 0;
+      const step = Math.max(4, Math.floor(data.length / 400) * 4);
+      for (let i = 0; i < data.length; i += step) {
+        sum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        count++;
+      }
+      return count ? sum / count : 255;
+    } catch {
+      return 255;
+    }
   }
 
   async function translateCurrentPage() {
@@ -1491,7 +1627,7 @@
     const pageIndex = state.archivePageIndex;
     const page = state.archivePages[pageIndex];
     if (!issue || !page) return;
-    const cacheKey = `cv-tr11:${issue.id}:${pageIndex}:${lang}`;
+    const cacheKey = `cv-tr12:${issue.id}:${pageIndex}:${lang}`;
     const token = ++translateToken;
     try {
       const cached = loadJSON(cacheKey, null);
@@ -1507,13 +1643,15 @@
       const oc = document.createElement('canvas');
       oc.width = Math.round(bmp.width * ocrScale);
       oc.height = Math.round(bmp.height * ocrScale);
-      oc.getContext('2d').drawImage(bmp, 0, 0, oc.width, oc.height);
+      const octx = oc.getContext('2d', { willReadFrequently: true });
+      octx.drawImage(bmp, 0, 0, oc.width, oc.height);
       const dataUrl = oc.toDataURL('image/jpeg', 0.85);
       const inv = 1 / ocrScale;
-      const lines = [];
+      let lines = [];
       let ocrDone = false;
 
-      if (!window.__cvOcrSpaceExhausted) {
+      const ocrSpaceCooldown = window.__cvOcrSpaceCooldownUntil || 0;
+      if (Date.now() >= ocrSpaceCooldown) {
         try {
           const form = new FormData();
           form.append('base64Image', dataUrl);
@@ -1528,62 +1666,83 @@
             const overlay = ocrJson && ocrJson.ParsedResults && ocrJson.ParsedResults[0]
               && ocrJson.ParsedResults[0].TextOverlay;
             if (overlay && overlay.Lines) {
+              const wordBoxes = [];
               overlay.Lines.forEach((line) => {
-                const text = (line.LineText || '').replace(/\s+/g, ' ').trim();
-                if (text.length < 3 || !/[A-Za-zÀ-ÿ]{2}/.test(text)) return;
-                const words = line.Words || [];
-                if (!words.length) return;
-                const x0 = Math.min(...words.map(w => w.Left)) * inv;
-                const y0 = Math.min(...words.map(w => w.Top)) * inv;
-                const x1 = Math.max(...words.map(w => w.Left + w.Width)) * inv;
-                const y1 = Math.max(...words.map(w => w.Top + w.Height)) * inv;
-                if ((y1 - y0) > imgH * 0.024 && text.length < 22) return;
-                if (/^(\S{3,7}\s+){1,}\1?\S{0,7}$/.test(text) && text.length < 24 && (y1 - y0) > imgH * 0.018) return;
-                lines.push({ text, x0, y0, x1, y1 });
+                (line.Words || []).forEach((w) => {
+                  const text = sanitizeOcrWord(w.WordText || '');
+                  if (!text || !/[A-Za-zÀ-ÿ0-9]/.test(text)) return;
+                  const x0 = w.Left * inv;
+                  const y0 = w.Top * inv;
+                  const x1 = (w.Left + w.Width) * inv;
+                  const y1 = (w.Top + w.Height) * inv;
+                  if ((x1 - x0) > imgW * 0.45 || (y1 - y0) > imgH * 0.07) return;
+                  wordBoxes.push({ text, x0, y0, x1, y1 });
+                });
               });
+              lines = wordsToTightLines(wordBoxes, imgW, imgH);
               ocrDone = true;
             } else if (ocrJson && ocrJson.IsErroredOnProcessing) {
-              window.__cvOcrSpaceExhausted = true;
+              const errMsg = String(ocrJson.ErrorMessage || '').toLowerCase();
+              // Long cooldown only for actual quota/limit errors; short retry for transient glitches
+              window.__cvOcrSpaceCooldownUntil = Date.now() + (errMsg.includes('limit') || errMsg.includes('quota') ? 3600000 : 120000);
             }
           } else if (ocrRes.status === 403 || ocrRes.status === 429) {
-            window.__cvOcrSpaceExhausted = true;
+            window.__cvOcrSpaceCooldownUntil = Date.now() + 3600000;
           }
         } catch { /* fall through to unlimited local Tesseract.js */ }
       }
 
-      // Unlimited 100% client-side Tesseract.js fallback (runs on each visitor's device, zero API limits)
+      // Unlimited 100% client-side Tesseract.js fallback (word-level sparse OCR, never merges across panels)
       if (!ocrDone) {
         setTranslateStatus('🌐 Running local browser OCR...');
         const Tesseract = await loadTesseract();
         if (token !== translateToken) return;
         if (!window.__cvTessWorker) {
           window.__cvTessWorker = await Tesseract.createWorker('por');
+          // PSM 11 = Sparse text: find scattered speech bubbles without inventing full-width page lines
+          try { await window.__cvTessWorker.setParameters({ tessedit_pageseg_mode: '11' }); } catch { /* ignore */ }
         }
         const { data: tData } = await window.__cvTessWorker.recognize(oc);
         if (token !== translateToken) return;
-        (tData.lines || []).forEach((line) => {
-          const text = (line.text || '').replace(/\s+/g, ' ').trim();
-          if (text.length < 3 || !/[A-Za-zÀ-ÿ]{2}/.test(text) || (line.confidence || 0) < 42) return;
-          const bb = line.bbox;
+        const wordBoxes = [];
+        (tData.words || []).forEach((w) => {
+          const conf = w.confidence || 0;
+          if (conf < 60) return;
+          const text = sanitizeOcrWord(w.text || '');
+          if (!text || !/[A-Za-zÀ-ÿ]/.test(text)) return;
+          const bb = w.bbox;
           if (!bb) return;
           const x0 = bb.x0 * inv, y0 = bb.y0 * inv, x1 = bb.x1 * inv, y1 = bb.y1 * inv;
-          if ((y1 - y0) > imgH * 0.028 && text.length < 20) return;
-          lines.push({ text, x0, y0, x1, y1 });
+          const ww = x1 - x0, wh = y1 - y0;
+          if (ww <= 0 || wh <= 0 || ww > imgW * 0.35 || wh > imgH * 0.055 || wh < imgH * 0.006) return;
+          // Reject noisy artwork detections on dark backgrounds unless OCR confidence is very high
+          if (conf < 84) {
+            const bright = boxMeanBrightness(octx, x0, y0, x1, y1, ocrScale);
+            if (bright < 125) return;
+          }
+          wordBoxes.push({ text, x0, y0, x1, y1 });
         });
+        lines = wordsToTightLines(wordBoxes, imgW, imgH);
       }
+
       lines.sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
-      // Cluster lines into balloons: neighbours only, capped balloon size
+      // Cluster stacked lines into tight speech bubbles: never cross panel gutters
       const paras = [];
       lines.forEach((ln) => {
         const h = Math.max(8, ln.y1 - ln.y0);
+        const lnW = Math.max(1, ln.x1 - ln.x0);
+        const lnCx = (ln.x0 + ln.x1) / 2;
         let best = null;
         paras.forEach((cur) => {
+          const curW = Math.max(1, cur.x1 - cur.x0);
+          const curCx = (cur.x0 + cur.x1) / 2;
           const overlapW = Math.min(ln.x1, cur.x1) - Math.max(ln.x0, cur.x0);
           const gap = ln.y0 - cur.y1;
           const newW = Math.max(ln.x1, cur.x1) - Math.min(ln.x0, cur.x0);
           const newH = Math.max(ln.y1, cur.y1) - Math.min(ln.y0, cur.y0);
-          if (gap > -h && gap < h * 0.9 && overlapW > Math.min(ln.x1 - ln.x0, cur.x1 - cur.x0) * 0.3
-              && newW < imgW * 0.52 && newH < imgH * 0.30) {
+          const aligned = overlapW > Math.min(lnW, curW) * 0.35 || Math.abs(lnCx - curCx) < Math.min(lnW, curW) * 0.45;
+          if (gap > -h * 0.5 && gap < h * 0.85 && aligned
+              && newW < imgW * 0.48 && newH < imgH * 0.26) {
             if (!best || gap < best.gap) best = { cur, gap };
           }
         });
@@ -1594,7 +1753,8 @@
           cur.y0 = Math.min(cur.y0, ln.y0); cur.y1 = Math.max(cur.y1, ln.y1);
         } else paras.push({ ...ln, lines: 1 });
       });
-      // Merge bubbles that overlap each other (OCR fragments of one balloon)
+
+      // Merge only closely overlapping fragments belonging to the same bubble (respecting width cap)
       let merged = true;
       while (merged) {
         merged = false;
@@ -1603,10 +1763,12 @@
             const a = paras[i], b = paras[j];
             const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
             const oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-            if (ox > 0 && oy > 0) {
+            const newW = Math.max(a.x1, b.x1) - Math.min(a.x0, b.x0);
+            const newH = Math.max(a.y1, b.y1) - Math.min(a.y0, b.y0);
+            if (ox > 0 && oy > 0 && newW < imgW * 0.52 && newH < imgH * 0.28) {
               const inter = ox * oy;
-              const minArea = Math.min((a.x1-a.x0)*(a.y1-a.y0), (b.x1-b.x0)*(b.y1-b.y0));
-              if (inter > minArea * 0.25) {
+              const minArea = Math.min((a.x1 - a.x0) * (a.y1 - a.y0), (b.x1 - b.x0) * (b.y1 - b.y0));
+              if (inter > minArea * 0.35) {
                 a.text += ' ' + b.text; a.lines += b.lines;
                 a.x0 = Math.min(a.x0, b.x0); a.y0 = Math.min(a.y0, b.y0);
                 a.x1 = Math.max(a.x1, b.x1); a.y1 = Math.max(a.y1, b.y1);
@@ -1616,14 +1778,18 @@
           }
         }
       }
-      // Drop anything covering too much of the page (cover art text, logos)
+
+      // Drop oversized boxes (cover logos / merged gutters) or remaining gibberish
       for (let i = paras.length - 1; i >= 0; i--) {
         const b = paras[i];
-        if ((b.x1 - b.x0) > imgW * 0.88 || (b.y1 - b.y0) > imgH * 0.42) paras.splice(i, 1);
+        if ((b.x1 - b.x0) > imgW * 0.62 || (b.y1 - b.y0) > imgH * 0.32 || !isValidComicSegment(b.text)) {
+          paras.splice(i, 1);
+        }
       }
+
       if (!paras.length) {
-        setTranslateStatus('No text found on this page');
-        setTimeout(() => setTranslateStatus(''), 3000);
+        setTranslateStatus('No speech bubbles found on this page');
+        setTimeout(() => setTranslateStatus(''), 2500);
         return;
       }
       setTranslateStatus(`🌐 Translating ${paras.length} bubbles...`);
